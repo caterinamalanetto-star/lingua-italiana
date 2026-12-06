@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L'italiano in famiglia per classe di età – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">In casa l'italiano cresce in tutte le generazioni, soprattutto tra gli anziani</h1>
+    <p class="r-sub">Persone che in famiglia parlano solo o prevalentemente italiano, per classe di età, in %. Italia, 2015 e 2024</p>
+  </header>
+
+  <figure class="r-chart" id="chart"></figure>
+  <p class="r-note" id="nota"></p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, L'uso della lingua italiana, dei dialetti e delle lingue straniere, anni 2015 e 2024</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+  R.loadCSV("../data/eta-famiglia.csv").then(function (rows) {
+    var A = "2015", B = "2024";
+    var data = rows.map(function (r) { var a = R.num(r[A]), b = R.num(r[B]); return { k: r["Classe di età"], a: a, b: b, d: b - a }; });
+    var top = d3.greatest(data, function (d) { return d.d; });
+    var low = d3.least(data, function (d) { return d.d; });
+    d3.select("#nota").text("L'aumento maggiore è tra chi ha " + top.k + " anni (+" + f1(top.d) + " punti), il più contenuto tra i " + low.k +
+      "enni (+" + f1(low.d) + "): tra i 25 e i 44 anni è più alta la quota di persone con una lingua madre straniera");
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host);
+    var rowsG;
+    R.dismissOutside(host, function () { tip.hide(); if (rowsG) rowsG.classed("is-dimmed", false); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var bh = narrow ? 11 : 13, gap = 2, step = 2 * bh + gap + (narrow ? 16 : 18);
+      var m = { top: 24, right: narrow ? 96 : 120, bottom: 4, left: narrow ? 62 : 74 };
+      var H = m.top + m.bottom + step * data.length - (step - 2 * bh - gap);
+      var w = W - m.left - m.right;
+      var x = d3.scaleLinear().domain([0, 100]).range([0, w]);
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a barre: quota di chi parla italiano in famiglia per età. " +
+          data.map(function (d) { return d.k + " anni: " + f1(d.a) + "% nel 2015, " + f1(d.b) + "% nel 2024"; }).join("; ") + ".");
+      svg.append("title").text("Italiano in famiglia per classe di età, 2015 e 2024");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+
+      g.append("g").attr("class", "grid").selectAll("line").data([50, 100]).join("line")
+        .attr("x1", function (d) { return Math.round(x(d)) + 0.5; }).attr("x2", function (d) { return Math.round(x(d)) + 0.5; })
+        .attr("y1", -2).attr("y2", H - m.top - m.bottom + 2);
+      g.append("line").attr("class", "baseline").attr("x1", 0.5).attr("x2", 0.5).attr("y1", -2).attr("y2", H - m.top - m.bottom + 2);
+
+      rowsG = g.selectAll("g.row").data(data).join("g").attr("class", "row mark")
+        .attr("transform", function (d, i) { return "translate(0," + i * step + ")"; });
+      rowsG.append("text").attr("class", "tick-label").attr("x", -10).attr("y", bh + gap / 2).attr("dy", "0.35em").attr("text-anchor", "end")
+        .style("fill", "var(--ink)").style("font-size", "13px").text(function (d) { return d.k; });
+
+      var ba = rowsG.append("path").style("fill", "var(--grey-4)");
+      var bb = rowsG.append("path").style("fill", "var(--blue)");
+      R.enter(ba, phase, function (s) { s.attr("d", R.barPathH(0, 0, 0, bh, 2)); },
+        function (s) { s.attr("d", function (d) { return R.barPathH(0, 0, x(d.a), bh, 2); }); });
+      R.enter(bb, phase, function (s) { s.attr("d", R.barPathH(0, bh + gap, 0, bh, 2)); },
+        function (s) { s.attr("d", function (d) { return R.barPathH(0, bh + gap, x(d.b), bh, 2); }); });
+
+      var la = rowsG.append("text").attr("class", "val-label val-label--muted").attr("x", function (d) { return x(d.a) + 6; }).attr("y", bh / 2).attr("dy", "0.35em")
+        .text(function (d, i) { return f1(d.a) + (i === 0 ? " nel " + A : ""); });
+      var lb = rowsG.append("text").attr("class", "val-label").attr("x", function (d) { return x(d.b) + 6; }).attr("y", bh + gap + bh / 2).attr("dy", "0.35em")
+        .text(function (d, i) { return f1(d.b) + (i === 0 ? " nel " + B : ""); });
+      lb.filter(function (d, i) { return i === 0; }).style("fill", "var(--blue)");
+      R.enter(la.merge(lb), phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.7);
+
+      // differenza in punti a destra
+      g.append("text").attr("class", "tick-label").attr("text-anchor", "end").attr("x", w + m.right).attr("y", -10).text("Punti in più");
+      var dl = rowsG.append("text").attr("class", "val-label val-label--muted").attr("text-anchor", "end").attr("x", w + m.right)
+        .attr("y", bh + gap / 2).attr("dy", "0.35em").text(function (d) { return "+" + f1(d.d) + ""; });
+      dl.filter(function (d) { return d === top; }).attr("class", "val-label");
+      R.enter(dl, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.9);
+
+      rowsG.append("rect").attr("class", "hit").attr("x", -m.left).attr("y", -6).attr("width", W).attr("height", 2 * bh + gap + 12)
+        .on("pointerenter pointerdown", function (ev, d) {
+          rowsG.classed("is-dimmed", function (o) { return o !== d; });
+          var i = data.indexOf(d);
+          tip.show(R.tipHTML({ title: d.k + " anni", rows: [[A, f1(d.a) + "%"], [B, f1(d.b) + "%"], ["Differenza", "+" + f1(d.d) + " punti"]] }),
+            x(d.b) + m.left, i * step + m.top);
+        }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); rowsG.classed("is-dimmed", false); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

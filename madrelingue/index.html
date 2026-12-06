@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Residenti con una lingua madre diversa dall'italiano – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Un residente su dieci ha una lingua madre diversa dall'italiano</h1>
+    <p class="r-sub">Persone di 6 anni e più la cui lingua madre non è l'italiano, in %. Italia</p>
+  </header>
+
+  <div class="r-big" aria-hidden="true">
+    <span class="r-big__num" id="big-num">&nbsp;</span>
+    <span class="r-big__label" id="big-label"></span>
+  </div>
+
+  <figure class="r-chart" id="chart"></figure>
+  <p class="r-note" id="nota"></p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, L'uso della lingua italiana, dei dialetti e delle lingue straniere, anni 2006, 2015 e 2024</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+  R.loadCSV("../data/lingua-madre.csv").then(function (rows) {
+    var data = rows.map(function (r) { return { k: r["Anno"], v: R.num(r["Lingua madre diversa dall'italiano"]), nota: r["Nota"] }; });
+    var first = data[0], last = data[data.length - 1];
+    var molt = last.v / first.v;
+
+    d3.select("#big-label").text("nel " + last.k + ", contro il " + f1(first.v) + "% del " + first.k +
+      ": la quota è " + (molt >= 2.5 ? "più che raddoppiata" : "raddoppiata") + " in diciotto anni");
+    d3.select("#nota").text("Le lingue madri più diffuse dopo l'italiano sono rumeno, arabo, albanese e spagnolo. " +
+      data.filter(function (d) { return d.nota; }).map(function (d) { return "* " + d.k + ": " + d.nota.charAt(0).toLowerCase() + d.nota.slice(1); }).join(". "));
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host);
+    var bars;
+    R.dismissOutside(host, function () { tip.hide(); if (bars) bars.classed("is-dimmed", false); });
+
+    R.responsive(host, function (W, phase) {
+      R.countUp(d3.select("#big-num"), last.v, function (v) { return f1(v) + "%"; }, phase);
+      var narrow = R.isNarrow(W);
+      var m = { top: 26, right: 0, bottom: 28, left: 0 };
+      var H = narrow ? 230 : 260;
+      var w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleBand().domain(data.map(function (d) { return d.k; })).range([0, w]).paddingInner(narrow ? 0.3 : 0.45).paddingOuter(narrow ? 0.1 : 0.3);
+      var y = d3.scaleLinear().domain([0, d3.max(data, function (d) { return d.v; })]).range([h, 0]);
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a barre: persone con lingua madre diversa dall'italiano. " + data.map(function (d) { return d.k + " " + f1(d.v) + "%"; }).join(", ") + ".");
+      svg.append("title").text("Quota di residenti con lingua madre diversa dall'italiano");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+      g.append("line").attr("class", "baseline").attr("x1", 0).attr("x2", w).attr("y1", h + 0.5).attr("y2", h + 0.5);
+
+      bars = g.append("g").selectAll("path").data(data).join("path").attr("class", "mark")
+        .style("fill", function (d) { return d === last ? "var(--blue)" : "var(--grey-4)"; });
+      R.enter(bars, phase,
+        function (s) { s.attr("d", function (d) { return R.barPathV(x(d.k), h, x.bandwidth(), 0, 2); }); },
+        function (s) { s.attr("d", function (d) { return R.barPathV(x(d.k), y(d.v), x.bandwidth(), h - y(d.v), 2); }); });
+      var vl = g.append("g").selectAll("text").data(data).join("text")
+        .attr("class", function (d) { return d === last ? "val-label" : "val-label val-label--muted"; })
+        .attr("text-anchor", "middle").attr("x", function (d) { return x(d.k) + x.bandwidth() / 2; }).attr("y", function (d) { return y(d.v) - 8; })
+        .style("font-size", "14px").text(function (d) { return f1(d.v) + "%" + (d.nota ? "*" : ""); });
+      R.enter(vl, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.7);
+      g.append("g").selectAll("text").data(data).join("text").attr("class", "tick-label").attr("text-anchor", "middle")
+        .attr("x", function (d) { return x(d.k) + x.bandwidth() / 2; }).attr("y", h + 19).text(function (d) { return d.k; });
+
+      bars.on("pointerenter pointerdown", function (ev, d) {
+        bars.classed("is-dimmed", function (o) { return o !== d; });
+        tip.show(R.tipHTML({ title: d.k, value: f1(d.v) + "%", unit: "lingua madre non italiana", note: d.nota || null }),
+          x(d.k) + x.bandwidth() / 2 + m.left, y(d.v) + m.top);
+      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); bars.classed("is-dimmed", false); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

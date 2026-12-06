@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L'italiano in famiglia, con gli amici e con gli estranei – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Dopo quasi trent'anni di stallo, l'italiano entra anche in casa</h1>
+    <p class="r-sub">Persone di 6 anni e più che parlano solo o prevalentemente italiano, per contesto, in %. Italia, 1987/88-2024</p>
+  </header>
+
+  <figure class="r-chart" id="chart">
+    <div class="r-key" id="key" style="margin:0 0 6px"></div>
+  </figure>
+  <p class="r-note">La prima rilevazione è del 1987/88 (sull'asse, 1988). Indagine Istat «Aspetti della vita quotidiana».</p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, L'uso della lingua italiana, dei dialetti e delle lingue straniere. Anno 2024, tav. 24</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+  R.loadCSV("../data/contesti.csv").then(function (rows) {
+    var years = rows.map(function (r) { return +r["Anno"]; });
+    var lab = {}; rows.forEach(function (r) { lab[+r["Anno"]] = r["Rilevazione"]; });
+    var S = [
+      { k: "Con gli estranei", col: "Con gli estranei", c: "var(--grey-3)" },
+      { k: "Con gli amici", col: "Con gli amici", c: "var(--grey-2)" },
+      { k: "In famiglia", col: "In famiglia", c: "var(--blue)" }
+    ];
+    S.forEach(function (s) {
+      s.pts = rows.map(function (r) { return { y: +r["Anno"], v: R.num(r[s.col]) }; });
+      s.first = s.pts[0]; s.last = s.pts[s.pts.length - 1];
+    });
+    var fam = S[2], p15 = fam.pts[fam.pts.length - 2];
+    var d27 = p15.v - fam.first.v, d9 = fam.last.v - p15.v;
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host);
+    var clear = function () {};
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      d3.select("#key").html(narrow ? S.slice().reverse().map(function (s) { return '<span><i class="sw" style="background:' + s.c + '"></i>' + s.k + "</span>"; }).join("") : "")
+        .style("display", narrow ? null : "none");
+      var m = { top: 20, right: narrow ? 16 : 150, bottom: 28, left: narrow ? 30 : 36 };
+      var H = narrow ? 320 : 380;
+      var w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleLinear().domain([1987, 2025]).range([0, w]);
+      var y = d3.scaleLinear().domain([0, 100]).range([h, 0]);
+      var yt = [0, 25, 50, 75, 100];
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a linee: chi parla solo o prevalentemente italiano in famiglia passa dal " + f1(fam.first.v) + "% del 1987/88 al " + f1(p15.v) +
+          "% del 2015 e al " + f1(fam.last.v) + "% del 2024. Con gli amici dal " + f1(S[1].first.v) + "% al " + f1(S[1].last.v) + "%, con gli estranei dal " + f1(S[0].first.v) + "% al " + f1(S[0].last.v) + "%.");
+      svg.append("title").text("Uso dell'italiano in famiglia, con gli amici e con gli estranei, 1987/88-2024");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+
+      g.append("g").attr("class", "grid").selectAll("line").data(yt).join("line")
+        .attr("x1", 0).attr("x2", w).attr("y1", function (d) { return Math.round(y(d)) + 0.5; }).attr("y2", function (d) { return Math.round(y(d)) + 0.5; })
+        .attr("class", function (d) { return d === 0 ? "baseline" : null; });
+      g.append("g").selectAll("text").data(yt).join("text").attr("class", "tick-label").attr("text-anchor", "end")
+        .attr("x", -8).attr("y", function (d) { return y(d); }).attr("dy", "0.35em").text(function (d) { return d + (d === 100 ? "%" : ""); });
+      g.append("g").selectAll("text").data(years).join("text").attr("class", "tick-label").attr("text-anchor", "middle")
+        .attr("x", function (d) { return x(d); }).attr("y", h + 19).text(function (d) { return narrow ? "’" + String(d).slice(2) : lab[d]; });
+
+      // annotazioni: stallo 1988-2015 e salto 2015-2024 (calcolati dal CSV)
+      var an = g.append("g").attr("class", "anno");
+      var ax = x(2001), ay = y(d3.mean([fam.pts[2].v, fam.pts[3].v]));
+      an.append("path").attr("d", "M" + ax + "," + (ay + 7) + "V" + (y(22) - 14));
+      an.append("circle").attr("cx", ax).attr("cy", ay + 7).attr("r", 1.75);
+      an.append("text").attr("x", narrow ? 0 : ax).attr("y", y(22) - 4).attr("text-anchor", narrow ? "start" : "middle")
+        .text("In famiglia +" + f1(d27) + " punti in 27 anni…");
+      var bx = x(2020), by = y((p15.v + fam.last.v) / 2) + 6;
+      an.append("path").attr("d", "M" + bx + "," + (by + 4) + "V" + (y(22) + 12));
+      an.append("circle").attr("cx", bx).attr("cy", by + 4).attr("r", 1.75);
+      an.append("text").attr("x", narrow ? w : bx).attr("y", y(22) + 26).attr("text-anchor", narrow ? "end" : "middle")
+        .text("…e +" + f1(d9) + " in 9 anni");
+      R.enter(an, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.6);
+
+      var line = d3.line().curve(d3.curveMonotoneX).x(function (p) { return x(p.y); }).y(function (p) { return y(p.v); });
+      // etichette finali senza sovrapposizioni
+      var ends = S.map(function (s) { return { s: s, y: y(s.last.v) }; }).sort(function (a, b) { return a.y - b.y; });
+      for (var i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 17) ends[i].y = ends[i - 1].y + 17;
+
+      S.forEach(function (s, si) {
+        var main = si === 2;
+        var p = g.append("path").datum(s.pts).attr("d", line).style("fill", "none").style("stroke", s.c)
+          .attr("stroke-width", main ? 2.75 : 2).attr("stroke-linecap", "round").attr("class", "mark");
+        var L = p.node().getTotalLength();
+        R.enter(p, phase, function (q) { q.attr("stroke-dasharray", L + " " + L).attr("stroke-dashoffset", L); }, function (q) { q.attr("stroke-dashoffset", 0); });
+        var c = g.append("g").selectAll("circle").data(s.pts).join("circle").attr("class", "mark")
+          .attr("cx", function (q) { return x(q.y); }).attr("cy", function (q) { return y(q.v); }).attr("r", main ? 4 : 3)
+          .style("fill", s.c).style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+        c.each(function (q) { R.enter(d3.select(this), phase, function (z) { z.style("opacity", 0); }, function (z) { z.style("opacity", 1); }, (x(q.y) / w) * R.DUR); });
+        if (!narrow) {
+          var e = ends.find(function (o) { return o.s === s; });
+          var t = g.append("text").attr("class", "series-label").attr("x", x(s.last.y) + 10).attr("y", e.y).attr("dy", "0.35em")
+            .style("fill", main ? "var(--blue)" : "var(--ink)").text(s.k + " · " + f1(s.last.v) + "%");
+          R.enter(t, phase, function (q) { q.style("opacity", 0); }, function (q) { q.style("opacity", 1); }, R.DUR * 0.85);
+        }
+      });
+
+      var cross = g.append("line").attr("class", "crosshair").attr("y1", 0).attr("y2", h).style("opacity", 0);
+      clear = function () { cross.style("opacity", 0); };
+      g.append("rect").attr("class", "hit").attr("x", -10).attr("y", -m.top).attr("width", w + 20).attr("height", h + m.top)
+        .on("pointermove pointerdown", function (ev) {
+          var mx = d3.pointer(ev, g.node())[0];
+          var yr = d3.least(years, function (d) { return Math.abs(x(d) - mx); });
+          var r = rows.find(function (q) { return +q["Anno"] === yr; });
+          cross.attr("x1", x(yr)).attr("x2", x(yr)).style("opacity", 1);
+          tip.show(R.tipHTML({ title: r["Rilevazione"],
+            rows: S.slice().reverse().map(function (s) { return [s.k, f1(R.num(r[s.col])) + "%"]; }) }),
+            x(yr) + m.left, y(R.num(r["Con gli estranei"])) + m.top);
+        })
+        .on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

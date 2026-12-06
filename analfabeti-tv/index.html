@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analfabeti e televisione in Italia – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title" id="titolo">Gli analfabeti scendono dal 75% al 3%, la tv entra in tre case su quattro</h1>
+    <p class="r-sub">La scuola e la televisione, le due strade per cui l'italiano è arrivato a tutti. Italia, 1861-1981</p>
+  </header>
+
+  <div class="r-panels">
+    <figure class="r-chart" id="c1">
+      <p class="r-chart__head">Analfabeti</p>
+      <p class="r-chart__sub">% sulla popolazione di 6 anni e più, ai censimenti</p>
+    </figure>
+    <figure class="r-chart" id="c2">
+      <p class="r-chart__head">Televisione</p>
+      <p class="r-chart__sub">Abbonamenti privati alla tv ogni 100 famiglie</p>
+    </figure>
+  </div>
+  <p class="r-note">Analfabeti: dati ai confini dell'epoca; nel 1861 popolazione di 5 anni e più; dal 1901 al 1931 è analfabeta chi non sa leggere. Nel 1891 e nel 1941 il censimento non si tenne (tratteggio). Abbonamenti: la serie si ferma al 1981 perché in seguito non misura più la diffusione dei televisori.</p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, Il lungo cammino dell'istruzione (fig. 1); Istat, Serie storiche, tav. 8.6 su dati Rai</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+
+  function panel(sel, pts, o) {
+    var host = document.querySelector(sel);
+    var tip = R.tooltip(host);
+    var clear = function () {};
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+    var first = pts[0], last = pts[pts.length - 1];
+    var years = pts.map(function (p) { return p.y; });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = W < 330;
+      var m = { top: 14, right: 14, bottom: 28, left: 30 };
+      var H = 250;
+      var w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleLinear().domain([first.y, last.y]).range([0, w]);
+      var y = d3.scaleLinear().domain([0, 100]).range([h, 0]);
+      var yt = [0, 25, 50, 75, 100];
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img").attr("aria-label", o.aria(first, last));
+      svg.append("title").text(o.title);
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+      g.append("g").attr("class", "grid").selectAll("line").data(yt).join("line")
+        .attr("x1", 0).attr("x2", w).attr("y1", function (d) { return Math.round(y(d)) + 0.5; }).attr("y2", function (d) { return Math.round(y(d)) + 0.5; })
+        .attr("class", function (d) { return d === 0 ? "baseline" : null; });
+      g.append("g").selectAll("text").data(yt).join("text").attr("class", "tick-label").attr("text-anchor", "end")
+        .attr("x", -8).attr("y", function (d) { return y(d); }).attr("dy", "0.35em").text(function (d) { return d + (d === 100 ? "%" : ""); });
+      g.append("g").selectAll("text").data(o.xt).join("text").attr("class", "tick-label").attr("text-anchor", "middle")
+        .attr("x", function (d) { return x(d); }).attr("y", h + 19).text(String);
+
+      // area tenue sotto la linea
+      var area = d3.area().curve(d3.curveMonotoneX).x(function (p) { return x(p.y); }).y0(h).y1(function (p) { return y(p.v); });
+      var ar = g.append("path").datum(pts).attr("d", area).style("fill", "var(--blue)").style("opacity", 0.1);
+      R.enter(ar, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 0.1); }, R.DUR * 0.5);
+
+      // tratti curvi tra rilevazioni ravvicinate, tratteggio sui buchi (censimenti mancanti)
+      var line = d3.line().curve(d3.curveMonotoneX).x(function (p) { return x(p.y); }).y(function (p) { return y(p.v); });
+      var runs = [[pts[0]]];
+      for (var i = 1; i < pts.length; i++) {
+        if (pts[i].y - pts[i - 1].y > o.gap) runs.push([]);
+        runs[runs.length - 1].push(pts[i]);
+      }
+      runs.forEach(function (run, ri) {
+        if (ri > 0) {
+          var p0 = runs[ri - 1][runs[ri - 1].length - 1], p1 = run[0];
+          var gp = g.append("path").attr("d", "M" + x(p0.y) + "," + y(p0.v) + "L" + x(p1.y) + "," + y(p1.v))
+            .style("fill", "none").style("stroke", "var(--blue)").attr("stroke-width", 1.5).attr("stroke-dasharray", "3 4");
+          R.enter(gp, phase, function (q) { q.style("opacity", 0); }, function (q) { q.style("opacity", 1); }, (x(p0.y) / w) * R.DUR);
+        }
+        if (run.length < 2) return;
+        var rp = g.append("path").datum(run).attr("d", line).style("fill", "none").style("stroke", "var(--blue)").attr("stroke-width", 2.5).attr("stroke-linecap", "round");
+        var L = rp.node().getTotalLength();
+        R.enter(rp, phase, function (q) { q.attr("stroke-dasharray", L + " " + L).attr("stroke-dashoffset", L); },
+          function (q) { q.attr("stroke-dashoffset", 0); }, (x(run[0].y) / w) * R.DUR);
+      });
+      if (o.dots) {
+        var c = g.append("g").selectAll("circle").data(pts).join("circle")
+          .attr("cx", function (p) { return x(p.y); }).attr("cy", function (p) { return y(p.v); }).attr("r", 3.5)
+          .style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+        c.each(function (p) { R.enter(d3.select(this), phase, function (z) { z.style("opacity", 0); }, function (z) { z.style("opacity", 1); }, (x(p.y) / w) * R.DUR); });
+      }
+
+      // valori di inizio e fine
+      var lab = g.append("g");
+      if (o.firstDx != null) lab.append("text").attr("class", "val-label").attr("x", x(first.y) + o.firstDx).attr("y", y(first.v) + o.firstDy).attr("text-anchor", "start")
+        .text(f1(first.v) + "% nel " + first.y);
+      lab.append("text").attr("class", "val-label").attr("x", x(last.y)).attr("y", y(last.v) + o.lastDy).attr("text-anchor", "end")
+        .text(f1(last.v) + "% nel " + last.y);
+      lab.selectAll("text").style("paint-order", "stroke").style("stroke", "var(--bg)").style("stroke-width", "4px").style("stroke-linejoin", "round");
+      R.enter(lab, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.85);
+
+      if (o.anno) o.anno(g, x, y, h, phase);
+
+      var cross = g.append("line").attr("class", "crosshair").attr("y1", 0).attr("y2", h).style("opacity", 0);
+      clear = function () { cross.style("opacity", 0); };
+      g.append("rect").attr("class", "hit").attr("x", -10).attr("y", -m.top).attr("width", w + 20).attr("height", h + m.top)
+        .on("pointermove pointerdown", function (ev) {
+          var mx = d3.pointer(ev, g.node())[0];
+          var p = d3.least(pts, function (q) { return Math.abs(x(q.y) - mx); });
+          cross.attr("x1", x(p.y)).attr("x2", x(p.y)).style("opacity", 1);
+          tip.show(R.tipHTML({ title: String(p.y), value: f1(p.v) + "%", unit: o.unit, note: o.note ? o.note(p) : null }), x(p.y) + m.left, y(p.v) + m.top);
+        })
+        .on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+  }
+
+  Promise.all([R.loadCSV("../data/analfabeti.csv"), R.loadCSV("../data/abbonamenti-tv.csv")]).then(function (res) {
+    var an = res[0].map(function (r) { return { y: +r["Anno"], v: R.num(r["Analfabeti"]) }; });
+    var tv = res[1].map(function (r) { return { y: +r["Anno"], v: R.num(r["Abbonamenti tv ogni 100 famiglie"]) }; });
+
+    panel("#c1", an, {
+      title: "Analfabeti in Italia ai censimenti, 1861-1981",
+      aria: function (a, b) { return "Grafico a linee: gli analfabeti passano dal " + f1(a.v) + "% nel " + a.y + " al " + f1(b.v) + "% nel " + b.y + "."; },
+      xt: [1861, 1901, 1941, 1981], gap: 10, dots: true, unit: "analfabeti",
+      firstDx: 8, firstDy: -2, lastDy: -30,
+      note: function (p) { return p.y === 1861 ? "Popolazione di 5 anni e più" : (p.y >= 1901 && p.y <= 1931 ? "Analfabeta: chi non sa leggere" : null); }
+    });
+    panel("#c2", tv, {
+      title: "Abbonamenti alla tv ogni 100 famiglie, 1954-1981",
+      aria: function (a, b) { return "Grafico a linee: gli abbonamenti alla tv passano da " + f1(a.v) + " ogni 100 famiglie nel " + a.y + " a " + f1(b.v) + " nel " + b.y + "."; },
+      xt: [1954, 1963, 1972, 1981], gap: 1, dots: false, unit: "abbonamenti ogni 100 famiglie",
+      lastDy: 22,
+      anno: function (g, x, y, h, phase) {
+        // metà delle famiglie abbonate: primo anno sopra 50, calcolato dal CSV
+        var half = tv.find(function (p) { return p.v >= 50; });
+        var a = g.append("g").attr("class", "anno");
+        var px = x(half.y), py = y(half.v);
+        a.append("path").attr("d", "M" + px + "," + (py - 6) + "V" + y(92));
+        a.append("circle").attr("cx", px).attr("cy", py - 6).attr("r", 1.75);
+        a.append("text").attr("x", px - 6).attr("y", y(92) - 2).attr("text-anchor", "end").text(half.y + ", metà delle famiglie");
+        R.enter(a, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * 0.6);
+      }
+    });
+  }).catch(function (e) { R.fail("#c1", e); });
+})();
+</script>
+</body>
+</html>
