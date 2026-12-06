@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sposi che non sapevano firmare l'atto di matrimonio – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<style>
+  .f-ctrl { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+  .f-play { font: 600 13px/1 var(--sans); color: var(--bg); background: var(--ink); border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; flex: none; }
+  .f-play:focus-visible, .f-range:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .f-range { flex: 1; min-width: 0; accent-color: var(--blue); }
+  .f-year { font: 700 28px/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; min-width: 3.2ch; text-align: right; }
+  .f-read { font-size: 15px; line-height: 1.45; margin: 0 0 14px; min-height: 2.9em; }
+  .f-read b { font-weight: 700; }
+  .f-waffles { display: flex; gap: 28px; }
+  .f-waffle { flex: 1 1 0; min-width: 0; }
+  .f-waffle h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; display: flex; justify-content: space-between; }
+  .f-waffle h3 span { font-variant-numeric: tabular-nums; }
+  .cell { transition: fill .25s; }
+  @media (prefers-reduced-motion: reduce) { .cell { transition: none; } }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Quando il sì si firmava con una croce</h1>
+    <p class="r-sub">Ogni 100 spose e 100 sposi, quanti non sottoscrissero l'atto di matrimonio perché non sapevano scrivere. Italia, 1867-1965. Scorri gli anni o premi Avvia</p>
+  </header>
+
+  <figure class="r-chart" id="chart" style="margin-top:22px">
+    <div class="f-ctrl">
+      <button type="button" class="f-play" id="play">Avvia</button>
+      <input type="range" class="f-range" id="range" aria-label="Anno">
+      <span class="f-year" id="year"></span>
+    </div>
+    <p class="f-read" id="read" aria-live="polite"></p>
+    <div class="f-waffles">
+      <div class="f-waffle"><h3>Spose <span id="vf"></span></h3><svg id="wf"></svg></div>
+      <div class="f-waffle"><h3>Sposi <span id="vm"></span></h3><svg id="wm"></svg></div>
+    </div>
+    <div id="line" style="margin-top:22px;position:relative"></div>
+  </figure>
+  <p class="r-note">Fino al 1929 rilevazione del ministero di Agricoltura, industria e commercio; dal 1930 Istat, eventi di stato civile. Nei quadrati i valori sono arrotondati all'unità.</p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, Il lungo cammino dell'istruzione, fig. 4</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+  R.loadCSV("../data/firme.csv").then(function (rows) {
+    var data = rows.map(function (r) { return { y: +r["Anno"], m: R.num(r["Sposi"]), f: R.num(r["Spose"]), n: R.num(r["Matrimoni"]) }; });
+    var by = {}; data.forEach(function (d) { by[d.y] = d; });
+    var Y0 = data[0].y, Y1 = data[data.length - 1].y;
+    var half = data.find(function (d) { return d.f < 50; });
+    var yr = Y0, timer = null;
+
+    var range = d3.select("#range").attr("min", Y0).attr("max", Y1).attr("step", 1).property("value", Y0);
+    var NUM = ["nessuna", "una", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci"];
+    function spose(v) {
+      if (v >= 5) { var k = Math.round(v / 10); return NUM[k] + (k === 1 ? " sposa" : " spose") + " su dieci"; }
+      if (v >= 1.5) return Math.round(v) + " spose su cento";
+      if (v >= 0.5) return "una sposa su cento";
+      return "meno di una sposa su cento";
+    }
+    function phrase(d) {
+      var s = "Nel " + d.y + " non sapevano firmare <b>" + spose(d.f) + "</b>";
+      s += d.m < d.f - 5 ? " e " + f1(d.m) + " sposi su cento." : " e quasi altrettanti sposi.";
+      if (d.n) s += " Su " + fmt(d.n, 0) + " matrimoni, circa " + fmt(Math.round(d.n * d.f / 100 / 1000) * 1000, 0) + " spose non sapevano scrivere il proprio nome.";
+      return s;
+    }
+
+    var cells = d3.range(100);
+    var wf = d3.select("#wf"), wm = d3.select("#wm");
+    function drawWaffle(svg, W) {
+      var gap = 2, s = Math.floor((W - 9 * gap) / 10), size = s * 10 + gap * 9;
+      svg.attr("width", size).attr("height", size).attr("role", "img");
+      svg.selectAll("rect").data(cells).join("rect").attr("class", "cell")
+        .attr("x", function (i) { return (i % 10) * (s + gap); }).attr("y", function (i) { return Math.floor(i / 10) * (s + gap); })
+        .attr("width", s).attr("height", s).attr("rx", 1.5);
+    }
+
+    // grafico a linee sotto i quadrati
+    var lineHost = document.getElementById("line");
+    var tip = R.tooltip(lineHost);
+    var marker = function () {};
+    R.dismissOutside(lineHost, function () { tip.hide(); });
+
+    function update() {
+      var d = by[yr];
+      d3.select("#year").text(yr);
+      range.property("value", yr);
+      d3.select("#read").html(phrase(d));
+      d3.select("#vf").text(f1(d.f) + "%");
+      d3.select("#vm").text(f1(d.m) + "%");
+      [[wf, d.f], [wm, d.m]].forEach(function (p) {
+        var k = Math.round(p[1]);
+        p[0].attr("aria-label", k + " su 100 non sapevano firmare nel " + yr)
+          .selectAll("rect").style("fill", function (i) { return i < k ? "var(--blue)" : "var(--grey-5)"; });
+      });
+      marker();
+    }
+    function stop() { if (timer) { timer.stop(); timer = null; } d3.select("#play").text(yr >= Y1 ? "Ricomincia" : "Avvia"); }
+    function play() {
+      if (timer) { stop(); return; }
+      if (yr >= Y1) yr = Y0;
+      d3.select("#play").text("Pausa");
+      var last = 0;
+      timer = d3.timer(function (t) {
+        if (t - last < 70) return;
+        last = t;
+        yr++; update();
+        if (yr >= Y1) stop();
+      });
+    }
+    d3.select("#play").on("click", play);
+    range.on("input", function () { stop(); yr = +this.value; update(); });
+
+    R.responsive(document.getElementById("chart"), function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var ww = Math.min(narrow ? (W - 28) / 2 : 230, 230);
+      drawWaffle(wf, ww); drawWaffle(wm, ww);
+      d3.selectAll(".f-waffles").style("max-width", (ww * 2 + 28) + "px");
+
+      var m = { top: 14, right: narrow ? 12 : 70, bottom: 26, left: 34 };
+      var H = narrow ? 170 : 190, w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleLinear().domain([Y0, Y1]).range([0, w]);
+      var y = d3.scaleLinear().domain([0, 100]).range([h, 0]);
+      d3.select(lineHost).select("svg").remove();
+      var svg = d3.select(lineHost).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a linee: le spose che non sapevano firmare scendono dal " + f1(data[0].f) + "% del " + Y0 + " al " + f1(data[data.length - 1].f) + "% del " + Y1 +
+          "; gli sposi dal " + f1(data[0].m) + "% al " + f1(data[data.length - 1].m) + "%. Sotto la metà le spose dal " + half.y + ".");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+      var yt = [0, 50, 100];
+      g.append("g").attr("class", "grid").selectAll("line").data(yt).join("line").attr("x1", 0).attr("x2", w)
+        .attr("y1", function (d) { return Math.round(y(d)) + 0.5; }).attr("y2", function (d) { return Math.round(y(d)) + 0.5; })
+        .attr("class", function (d) { return d === 0 ? "baseline" : null; });
+      g.append("g").selectAll("text").data(yt).join("text").attr("class", "tick-label").attr("text-anchor", "end").attr("x", -8)
+        .attr("y", function (d) { return y(d); }).attr("dy", "0.35em").text(function (d) { return d + (d === 100 ? "%" : ""); });
+      var xt = narrow ? [1870, 1915, 1965] : [1870, 1890, 1910, 1930, 1950, 1965];
+      g.append("g").selectAll("text").data(xt).join("text").attr("class", "tick-label").attr("text-anchor", "middle")
+        .attr("x", function (d) { return x(d); }).attr("y", h + 19).text(String);
+      var S = [{ k: "m", c: "var(--grey-3)", lab: "Sposi" }, { k: "f", c: "var(--blue)", lab: "Spose" }];
+      S.forEach(function (s) {
+        var ln = d3.line().curve(d3.curveMonotoneX).x(function (d) { return x(d.y); }).y(function (d) { return y(d[s.k]); });
+        var p = g.append("path").datum(data).attr("d", ln).style("fill", "none").style("stroke", s.c).attr("stroke-width", s.k === "f" ? 2.5 : 2);
+        var L = p.node().getTotalLength();
+        R.enter(p, phase, function (q) { q.attr("stroke-dasharray", L + " " + L).attr("stroke-dashoffset", L); }, function (q) { q.attr("stroke-dashoffset", 0); });
+      });
+      if (!narrow) {
+        g.append("text").attr("class", "series-label").attr("x", x(1890) + 6).attr("y", y(by[1890].f) - 8).style("fill", "var(--blue)").text("Spose");
+        g.append("text").attr("class", "series-label").attr("x", x(1872)).attr("y", y(by[1880].m) + 26).text("Sposi");
+      }
+      var mk = g.append("g");
+      var ml = mk.append("line").attr("class", "crosshair").attr("y1", 0).attr("y2", h);
+      var c1 = mk.append("circle").attr("r", 4.5).style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+      var c2 = mk.append("circle").attr("r", 3.5).style("fill", "var(--grey-3)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+      marker = function () {
+        var d = by[yr];
+        ml.attr("x1", x(yr)).attr("x2", x(yr));
+        c1.attr("cx", x(yr)).attr("cy", y(d.f)); c2.attr("cx", x(yr)).attr("cy", y(d.m));
+      };
+      g.append("rect").attr("class", "hit").attr("x", -6).attr("y", -m.top).attr("width", w + 12).attr("height", h + m.top)
+        .on("pointermove pointerdown", function (ev) {
+          stop();
+          var v = Math.round(x.invert(d3.pointer(ev, g.node())[0]));
+          yr = Math.max(Y0, Math.min(Y1, v)); update();
+        });
+      if (!narrow) {
+        g.append("text").attr("class", "tick-label").attr("x", w + 8).attr("y", h / 2).attr("dy", "0.35em").text("Tocca la");
+        g.append("text").attr("class", "tick-label").attr("x", w + 8).attr("y", h / 2 + 15).attr("dy", "0.35em").text("linea");
+      }
+      update();
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tre mappe dell'italiano: scuola, migrazioni, nuove lingue – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<style>
+  .r-toggle { display: inline-flex; flex-wrap: wrap; gap: 0; margin: 0 0 12px; border: 1px solid var(--rule); border-radius: 999px; padding: 2px; }
+  .r-toggle button { font: 500 13px/1 var(--sans); color: var(--ink-2); background: none; border: 0; border-radius: 999px; padding: 8px 11px; cursor: pointer; }
+  .r-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .r-toggle button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  @media (max-width: 519px) { .r-toggle .lg { display: none; } .r-toggle button { padding: 8px 14px; } }
+  .m-head { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .m-text { font-size: 14px; line-height: 1.45; color: var(--ink-2); margin: 0 0 10px; max-width: 560px; min-height: 3.9em; }
+  .m-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); margin: 0 0 4px; }
+  .m-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .m-legend .sw { width: 14px; height: 10px; border-radius: 2px; }
+  .reg { stroke: var(--bg); stroke-width: 0.8; stroke-linejoin: round; transition: opacity .2s; }
+  .reg.is-dimmed { opacity: 0.35; }
+  @media (prefers-reduced-motion: reduce) { .reg { transition: none; } }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Il Nord sapeva leggere, il Sud partiva, ora le nuove lingue stanno al Centro-Nord</h1>
+    <p class="r-sub">Tre fotografie delle regioni italiane lungo la storia della lingua comune: la scuola, le migrazioni interne, l'immigrazione</p>
+  </header>
+
+  <figure class="r-chart" id="chart" style="margin-top:20px">
+    <div class="r-toggle" role="group" aria-label="Scegli la mappa">
+      <button type="button" data-k="a" aria-pressed="true">1871<span class="lg">, la scuola</span></button>
+      <button type="button" data-k="m" aria-pressed="false">1952-75<span class="lg">, le partenze</span></button>
+      <button type="button" data-k="l" aria-pressed="false">2024<span class="lg">, le nuove lingue</span></button>
+    </div>
+    <p class="m-head" id="mhead"></p>
+    <p class="m-text" id="mtext"></p>
+    <div class="m-legend" id="legend"></div>
+  </figure>
+  <p class="r-note" id="nota"></p>
+
+  <footer class="r-foot">
+    <span>Fonte: Istat, Il lungo cammino dell'istruzione (fig. 2, censimento 1871); Istat, Serie storiche, tav. 2.11.1 e 2.1.1; Istat, L'uso della lingua italiana… Anno 2024, tav. 10</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f1 = function (v) { return fmt(v, 1); };
+  function sg(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v)); }
+  function short(n) { return n.split("/")[0]; }
+
+  Promise.all([R.loadCSV("../data/mappe-regioni.csv"), fetch("../data/regioni.geojson").then(function (r) { if (!r.ok) throw new Error("Confini non trovati"); return r.json(); })]).then(function (res) {
+    var rows = res[0], geo = res[1];
+    var byName = {};
+    rows.forEach(function (r) {
+      byName[r["Regione"]] = {
+        a: R.num(r["Ragazzi 12-19 anni analfabeti 1871"]), aNote: r["Nota 1871"],
+        mAbs: R.num(r["Saldo migratorio interno 1952-1975"]), m: R.num(r["Saldo per 100 abitanti 1951"]), mNote: r["Nota saldo"],
+        l: R.num(r["Lingua madre non italiana 2024"])
+      };
+    });
+    var regs = rows.map(function (r) { return { n: r["Regione"], d: byName[r["Regione"]] }; });
+    function ext(k, fn, excl) {
+      var v = regs.filter(function (r) { return r.d[k] != null && r.n !== excl; });
+      return fn(v, function (r) { return r.d[k]; });
+    }
+    var aMin = ext("a", d3.least), aMax = ext("a", d3.greatest);
+    var mMin = ext("m", d3.least), mMax = ext("m", d3.greatest);
+    var TAA = "Trentino-Alto Adige/Südtirol";
+    var FVG = "Friuli-Venezia Giulia";
+    var lv = regs.filter(function (r) { return r.n !== TAA && r.n !== FVG; });
+    var lMin = d3.least(lv, function (r) { return r.d.l; }), lMax = d3.greatest(lv, function (r) { return r.d.l; });
+    var nPlus = ["zero","una","due","tre","quattro","cinque","sei","sette","otto","nove","dieci"][regs.filter(function (r) { return r.d.m > 0; }).length];
+    var mPlus = regs.filter(function (r) { return r.d.m > 0; }).reduce(function (s, r) { return s + r.d.mAbs; }, 0);
+
+    function classes(breaks, colors, labels) {
+      return { col: function (v) { if (v == null) return null; for (var i = 0; i < breaks.length; i++) if (v < breaks[i]) return colors[i]; return colors[colors.length - 1]; }, colors: colors, labels: labels };
+    }
+    var S = {
+      a: {
+        head: "Ragazzi di 12-19 anni che non sapevano leggere, censimento 1871 (%)",
+        text: "Dieci anni dopo l'Unità la scuola arrivava a macchia. In " + short(aMin.n) + " era analfabeta un ragazzo su quattro (" + f1(aMin.d.a) + "%), in " + aMax.n + " quasi nove su dieci (" + f1(aMax.d.a) + "%)",
+        k: "a", sc: classes([40, 60, 75, 85], ["var(--blue-5)", "var(--blue-4)", "var(--blue-3)", "var(--blue-2)", "var(--blue-1)"], ["meno del 40", "40-60", "60-75", "75-85", "85 e più"]),
+        val: function (d) { return d.a == null ? "fuori dal Regno" : f1(d.a) + "%"; }, note: function (d) { return d.aNote; },
+        foot: "1871: dati per compartimento, le regioni dell'epoca, riportati sui confini attuali. Valle d'Aosta con il Piemonte, Friuli con il Veneto, Abruzzo con il Molise. Il Trentino-Alto Adige non faceva parte del Regno"
+      },
+      m: {
+        head: "Saldo migratorio interno 1952-1975, ogni 100 abitanti del 1951",
+        text: "Negli anni del boom " + nPlus + " regioni del Centro-Nord hanno guadagnato, al netto, " + fmt(Math.round(mPlus / 1e5) / 10, 1) + " milioni di residenti arrivati da altre regioni. " + mMax.n + " " + sg(mMax.d.m) + " ogni 100 abitanti del 1951, " + mMin.n + " " + sg(mMin.d.m),
+        k: "m", sc: classes([-15, -5, 5, 15], ["var(--red-1)", "var(--red-3)", "var(--grey-5)", "var(--blue-3)", "var(--blue-1)"], ["−15 e meno", "da −15 a −5", "da −5 a +5", "da +5 a +15", "+15 e più"]),
+        val: function (d) { return sg(d.m) + " ogni 100 ab."; }, note: function (d) { return (d.mAbs > 0 ? "+" : "−") + fmt(Math.abs(d.mAbs), 0) + " residenti" + (d.mNote ? ". " + d.mNote : ""); },
+        foot: "Saldo migratorio interno: iscrizioni meno cancellazioni anagrafiche per trasferimento da e verso altre regioni, sommate dal 1952 al 1975 e rapportate alla popolazione del censimento 1951. Abruzzo e Molise insieme, perché fino al 1963 erano una sola regione"
+      },
+      l: {
+        head: "Persone di 6 anni e più con lingua madre diversa dall'italiano, 2024 (%)",
+        text: "Le nuove lingue seguono il lavoro: " + lMax.n + " " + f1(lMax.d.l) + "%, " + lMin.n + " " + f1(lMin.d.l) + "%. In Trentino-Alto Adige il " + f1(byName[TAA].l) + "% riflette soprattutto le minoranze storiche di lingua tedesca e ladina",
+        k: "l", sc: classes([6, 9, 12, 15], ["var(--blue-5)", "var(--blue-4)", "var(--blue-3)", "var(--blue-2)", "var(--blue-1)"], ["meno del 6", "6-9", "9-12", "12-15", "15 e più"]),
+        val: function (d) { return f1(d.l) + "%"; }, note: function (d) { return null; }, hatch: TAA,
+        foot: "La lingua madre diversa dall'italiano comprende anche le lingue delle minoranze storiche, che pesano soprattutto in Trentino-Alto Adige e in parte in Friuli-Venezia Giulia"
+      }
+    };
+
+    var state = "a";
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host);
+    var paths = null, paint = function () {};
+    R.dismissOutside(host, function () { tip.hide(); if (paths) paths.classed("is-dimmed", false); });
+
+    function texts() {
+      var s = S[state];
+      d3.select("#mhead").text(s.head);
+      d3.select("#mtext").text(s.text);
+      d3.select("#nota").text(s.foot);
+      d3.select("#legend").html(s.sc.colors.map(function (c, i) { return '<span><i class="sw" style="background:' + c + '"></i>' + s.sc.labels[i] + "</span>"; }).join("") +
+        (state === "a" ? '<span><i class="sw sw--hatch" style="background:repeating-linear-gradient(135deg,var(--grey-4) 0 2px,var(--bg) 2px 4px);border-color:var(--grey-4)"></i>fuori dal Regno</span>' : "") +
+        (s.hatch ? '<span><i class="sw" style="background:repeating-linear-gradient(135deg,var(--blue-1) 0 2px,var(--bg) 2px 4px)"></i>minoranze storiche</span>' : ""));
+    }
+    texts();
+
+    d3.selectAll(".r-toggle button").on("click", function () {
+      state = this.getAttribute("data-k");
+      d3.selectAll(".r-toggle button").attr("aria-pressed", function () { return String(this.getAttribute("data-k") === state); });
+      tip.hide(); if (paths) paths.classed("is-dimmed", false);
+      texts(); paint(true); R.scheduleHeight && R.scheduleHeight();
+    });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var MW = Math.min(W, 520), H = Math.round(MW * 1.12);
+      var proj = d3.geoConicConformal().parallels([38, 46]).rotate([-12.5, 0]).fitSize([MW, H], geo);
+      var path = d3.geoPath(proj);
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img");
+      svg.append("title").text("Mappa delle regioni italiane");
+      var defs = svg.append("defs");
+      [["h-grey", "var(--grey-4)"], ["h-blue", "var(--blue-1)"]].forEach(function (p) {
+        var pt = defs.append("pattern").attr("id", p[0]).attr("patternUnits", "userSpaceOnUse").attr("width", 5).attr("height", 5).attr("patternTransform", "rotate(45)");
+        pt.append("rect").attr("width", 5).attr("height", 5).style("fill", "var(--bg)");
+        pt.append("line").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", 5).style("stroke", p[1]).attr("stroke-width", 2.4);
+      });
+      var g = svg.append("g").attr("transform", "translate(" + Math.round((W - MW) / (narrow ? 2 : 1.6)) + ",0)");
+      paths = g.selectAll("path").data(geo.features).join("path").attr("class", "reg mark").attr("d", path);
+
+      paint = function (animate) {
+        var s = S[state];
+        svg.attr("aria-label", s.head + ". " + regs.map(function (r) { return short(r.n) + " " + s.val(r.d); }).join(", ") + ".");
+        var t = animate && !R.reduced ? paths.transition().duration(450) : paths;
+        t.style("fill", function (f) {
+          var n = f.properties.regione, d = byName[n];
+          if (state === "a" && d.a == null) return "url(#h-grey)";
+          if (s.hatch === n) return "url(#h-blue)";
+          return s.sc.col(d[s.k]);
+        });
+      };
+      R.enter(paths, phase, function (q) { q.style("opacity", 0); }, function (q) { q.style("opacity", 1); });
+      paint(false);
+
+      paths.on("pointerenter pointerdown", function (ev, f) {
+        var n = f.properties.regione, d = byName[n], s = S[state];
+        paths.classed("is-dimmed", function (o) { return o !== f; });
+        var c = path.centroid(f), off = (W - MW) / (narrow ? 2 : 1.6);
+        tip.show(R.tipHTML({ title: short(n), value: s.val(d), note: s.note(d) || null }), c[0] + off, c[1]);
+      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); paths.classed("is-dimmed", false); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>
